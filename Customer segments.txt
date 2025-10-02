@@ -1,0 +1,574 @@
+1. Introduction
+In this project, you will analyze a dataset containing data on various customers' annual spending amounts (reported in monetary units) of diverse product categories for internal structure. One goal of this project is to best describe the variation in the different types of customers that a wholesale distributor interacts with. Doing so would equip the distributor with insight into how to best structure their delivery service to meet the needs of each customer.
+
+The Wholesale customers Data Set for this project can be found on the UCI Machine Learning Repository.
+
+Data Fields
+
+FRESH: annual spending (m.u.) on fresh products (Continuous);
+MILK: annual spending (m.u.) on milk products (Continuous);
+GROCERY: annual spending (m.u.)on grocery products (Continuous);
+FROZEN: annual spending (m.u.)on frozen products (Continuous) 
+DETERGENTS_PAPER: annual spending (m.u.) on detergents and paper products (Continuous)
+DELICATESSEN: annual spending (m.u.)on and delicatessen products (Continuous); 
+CHANNEL: customer's Channel - Horeca (Hotel/Restaurant/Caffe) or Retail channel (Nominal) 
+REGION: customer's Region Lisnon, Oporto or Other (Nominal)
+For the purposes of this project, the features 'Channel' and 'Region' will be excluded in the analysis — with focus instead on the six product categories recorded for customers.
+
+# Import libraries necessary for this project
+import numpy as np
+import pandas as pd
+
+from scipy import stats
+
+# Import supplementary visualizations code visuals.py
+#import visuals as vs
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+# Load the wholesale customers dataset
+try:
+    data = pd.read_csv("data/customers.csv")
+    data.drop(['Region', 'Channel'], axis = 1, inplace = True)
+    print("Wholesale customers dataset has {} samples with {} features each.".format(*data.shape))
+except:
+    print("Dataset could not be loaded. Is the dataset missing?")
+Wholesale customers dataset has 440 samples with 6 features each.
+
+
+Data exploration
+In this section, we have explored the data through visualizations and code to understand how each feature is related to the others. We observed statistical description of the dataset, considering relevance of each feature and also selected a few sample data points from the dataset which we have tracked throughout this project. 
+
+data.describe()
+
+Fresh	Milk	Grocery	Frozen	Detergents_Paper	Delicassen
+count	440.000000	440.000000	440.000000	440.000000	440.000000	440.000000
+mean	12000.297727	5796.265909	7951.277273	3071.931818	2881.493182	1524.870455
+std	12647.328865	7380.377175	9503.162829	4854.673333	4767.854448	2820.105937
+min	3.000000	55.000000	3.000000	25.000000	3.000000	3.000000
+25%	3127.750000	1533.000000	2153.000000	742.250000	256.750000	408.250000
+50%	8504.000000	3627.000000	4755.500000	1526.000000	816.500000	965.500000
+75%	16933.750000	7190.250000	10655.750000	3554.250000	3922.000000	1820.250000
+max	112151.000000	73498.000000	92780.000000	60869.000000	40827.000000	47943.000000
+
+data.boxplot(figsize=(10, 6))
+
+
+To get better understanding of the customers and how their data will transform through the analysis, we have selected some sample data points and explored them in detail.
+
+# TODO: Select three indices of to sample from the dataset
+indices = [26,176,392]
+
+# Create a DataFrame of the chosen samples
+samples = pd.DataFrame(data.loc[indices], columns = data.keys()).reset_index(drop = True)
+
+print("Chosen samples of wholesale customers dataset:")
+samples
+
+Looking at the total purchase of each product category above and comparing them with the medians of the distributions, we can guess that:
+
+The first customer in the sample (Index 0), might be from a restaurant. We see high amounts of Frozen, close to median amount of Fresh and Deli. So this can be from a restaurant.
+The second customer in the sample (Index 1), might be from a supermarket. We see really high or close to median levels of purchases of all category of products excluding deli. So maybe the supermarket doesn't have a deli section.
+The third customer in the sample (Index 2), might represent a cafe. We see a high purchase of milk and somewhat close to median levels for Groceries and Deli. We also see a relatively lower purchase of fresh produce and frozen goods.
+
+#### **Feature Relevance**
+We have checked if one (or more) of the six product categories is actually relevant for understanding customer purchasing. Is it possible to determine whether customers purchasing some amount of one category of products will necessarily purchase some proportional amount of another category of products? We can determine this by training a supervised regression learner on a subset of the data with one feature removed and then score how well that model can predict the removed feature.
+
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeRegressor
+
+new_data = data.drop(['Milk'], axis=1)
+
+X_train, X_test, y_train, y_test = train_test_split(new_data, data['Milk'], test_size=0.25, random_state=rnd_seed)
+
+regressor = DecisionTreeRegressor().fit(X_train, y_train)
+score = regressor.score(X_test, y_test)
+
+0.4938703616385961
+
+We tried to predict the 'Milk' feature (i.e. annual spending on milk products), based on the other features in the dataset (annual spending on other product categories).
+
+The predicted R2 score was 0.4938. As we know that the R2 is between 0 and 1, the model we built for customer's milk purchasing habits isn't very good, although it is possible that there's some correlation between this feature and others.
+
+It's safe to say that the 'Milk' feature is necessary for identifying customer's spending habits because it isn't possible to predict how a customer spends on Milk based on their spending on the other product categories. We can say that the 'Milk' feature adds extra (and maybe key) information to the data which is not easily inferable by model only through looking at the other features.
+
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeRegressor
+
+for item in data.keys():
+    new_data = data.drop([item], axis=1)
+
+    X_train, X_test, y_train, y_test = train_test_split(new_data, data['Milk'], test_size=0.25, random_state=rnd_seed)
+
+    regressor = DecisionTreeRegressor().fit(X_train, y_train)
+    score = regressor.score(X_test, y_test)
+    print(item, score)
+
+Fresh 0.7994957791921564
+Milk 0.42005935828202845
+Grocery 0.9564699189495879
+Frozen 0.9564944739614781
+Detergents_Paper 0.9750897082129065
+Delicassen 0.9513475996585644
+
+Out of all items we can see that "Grocery" & "Fresh" have very high scores. That means it's preety easy to predict these feature with the help of others. We can safely remove these feature without loosing much information.
+
+
+Visualize Feature Distributions
+
+To get a better understanding of the dataset, we constructed a scatter matrix of each of the six product features present in the data. If  the feature we attempted to predict above is relevant for identifying a specific customer, then the scatter matrix below may not show any correlation between that feature and the others. Conversely, if that feature is not relevant for identifying a specific customer, the scatter matrix might show a correlation between that feature and another feature in the data.
+
+Looking at the plot above, there are a few pairs of features that exhibit some degree of correlation. They include:
+
+Milk and Groceries
+Milk and Detergents_Paper
+Grocery and Detergents_Paper
+As we tried to predict the 'Milk' feature earlier, this confirms the suspicion that Milk isn't correlated to most of the features in the dataset, although it shows a mild correlation with 'Groceries' and 'Detergents_Paper'. Which also means that we can get rid of one of them.
+
+The distribution of all the features appears to be similar. It is strongly right skewed, in that most of the data points fall in then first few intervals which means most of the purchase was low. Judging by the summary statistics, especially the mean and maximum value points of the features that we calculated earlier, we can expect that there are some outliers in each of the distributions. This conforms with the fact that there's a significant difference between the mean and the median of the feature distributions and that the median for each variable is pretty smaller than the mean.
+
+Data Preprocessing
+
+In this section, we will preprocess the data to create a better representation of customers by performing scaling on the data and detecting(and removing outliers). 
+
+If data is not normally distributed, especially if the mean and median vary significantly (indicating a large skew), it is most often appropriate to apply a non-linear scaling — particularly for financial data. One way to achieve this scaling is by using a Box-Cox test, which calculates the best power transformation of the data that reduces skewness. A simpler approach which can work in most cases would be applying the natural logarithm.
+
+#Scale the data using the natural logarithm
+log_data = data.apply(lambda x: np.log(x))
+
+#Scale the sample data using the natural logarithm
+log_samples = samples.apply(lambda x: np.log(x))
+
+# Produce a scatter matrix for each pair of newly-transformed features
+pd.plotting.scatter_matrix(log_data, alpha = 0.3, figsize = (14,8), diagonal = 'kde')
+plt.show()
+
+After applying a natural logarithm scaling to the data, the distribution of each feature is much more normal. For any pairs of features we identified as correlated earlier is still correlated.
+
+The normal probability plot is a graphical technique for assessing whether or not a data set is approximately normally distributed. The data are plotted against a theoretical normal distribution in such a way that the points should form an approximate straight line. Departures from this straight line indicate departures from normality, the more linear the probability plot, the better a normal distribution fits the data.
+
+fig, ax= plt.subplots(nrows= 1, ncols= 6, sharex= False, sharey= True, figsize=(20,4))
+for i, item in enumerate(data.keys()):
+    prob = stats.probplot(data[item], dist=stats.norm, plot=ax[i])
+    _=ax[i].set_title('Probability plot: {0}'.format(item))
+plt.show()
+Clearly none of the items form an approximate straight line which implies that all the features are heavily skewed.
+
+
+from scipy import stats
+# Scale the data using the Box-Cox power transformation
+# stats.boxcox(x) Returns a positive dataset transformed by a Box-Cox power transformation. 
+# If lambda is None, find the lambda that maximizes the log-likelihood function and return it as the second output 
+# Hence we need to extract[0] from the resulting tuple
+normalized_data = data.apply(lambda x: stats.boxcox(x)[0])
+
+# Scale the data using the Box-Cox power transformation
+normalized_samples = samples.apply(lambda x: stats.boxcox(x)[0])
+
+# Produce a scatter matrix for each pair of newly-transformed features
+pd.plotting.scatter_matrix(normalized_data, alpha = 0.3, figsize = (14,8), diagonal = 'kde')
+plt.show()
+
+Let's see normal probability plot for all the transformed features:
+
+fig, ax = plt.subplots(nrows=1, ncols=6, sharex=False, sharey=True, figsize=(20,4))
+for i, item in enumerate(normalized_data.keys()):
+    prob = stats.probplot(normalized_data[item], dist=stats.norm, plot=ax[i])
+    _= ax[i].set_title('Probability Plot: {0}'.format(item))
+plt.show()
+
+Clearly after Box-Cox power transformation all of the items form an approximate straight line which implies that all the features have now been transformed to have a normal distribution.
+
+
+
+Outlier Detection
+
+Detecting outliers in the data is extremely important in the data preprocessing step of any analysis. The presence of outliers can often skew results which take into consideration these data points. Here, we will use Tukey's Method for identfying outliers: An outlier step is calculated as 1.5 times the interquartile range (IQR). A data point with a feature that is beyond an outlier step outside of the IQR for that feature is considered abnormal.
+
+all_outliers =[]
+
+for feature in log_data.keys():
+    Q1 = np.percentile(log_data[feature], 25)
+    Q3 = np.percentile(log_data[feature], 75)
+    step = (Q3 - Q1)* 1.5
+    feature_outlier_points = log_data[~((log_data[feature] >= Q1 - step) & (log_data[feature] <= Q3 + step))]
+    all_outliers = all_outliers + list(feature_outlier_points.index.values)
+
+    print("Data points considered outliers for the feature '{}': ". format(feature))
+    display(feature_outlier_points)
+
+all_outliers = list([x for x in set(all_outliers) if all_outliers.count(x) > 1])
+
+print("Outliers: {}".format(all_outliers))
+
+# Remove the outliers, if any were specified 
+good_data = log_data.drop(log_data.index[all_outliers]).reset_index(drop = True)
+print("The good dataset now has {} observations after removing outliers.".format(len(good_data)))
+
+
+There were 5 data points that were considered outliers for more than one feature based on our definition above. So, instead of removing all outliers (which would result in us losing a lot of information), only outliers that occur for more than one feature are removed as a pre-processing technique. We should not remove the points which are not considered outliers for at least 2 features. Removing the outliers might affect the assumptions.
+
+We should be very careful about the preprocessing of the data for outliers while working with k-means because k-means is sensitive to outliers. We could ignore removing clustering if we were working with density based clustering.
+
+We can also analyse these outliers independently to answer questions about how or when they occur (root cause analysis), but they might not be suitable for an aggregate analysis.
+
+In this section we will use principal component analysis (PCA) to draw conclusions about the underlying structure of the wholesale customer data. Since using PCA on a dataset calculates the dimensions which best maximize variance, we will find which compound combinations of features best describe customers.
+
+PCA
+
+from sklearn.decomposition import PCA
+
+pca = PCA(n_components=6).fit(good_data)
+pca_samples = pca.transform(log_samples)
+
+dimensions = ['Dimension {}'.format(i) for i in range(1, len(pca.components_)+1)]
+dimensions
+
+components = pd.DataFrame(np.round(pca.components_, 4), columns= good_data.keys())
+components.index = dimensions
+components
+
+ratios = pca.explained_variance_ratio_.reshape(len(pca.components_), 1)
+variance_ratios = pd.DataFrame(np.round(ratios, 4), columns= ['Explained variance'])
+variance_ratios['Cumulative Explained Variance'] = variance_ratios['Explained variance'].cumsum()
+variance_ratios.index = dimensions
+variance_ratios
+
+
+Explained variance	Cumulative Explained Variance
+Dimension 1	0.4430	0.4430
+Dimension 2	0.2638	0.7068
+Dimension 3	0.1231	0.8299
+Dimension 4	0.1012	0.9311
+Dimension 5	0.0485	0.9796
+Dimension 6	0.0204	1.0000
+
+# Plot the feature weights as a function of the components
+# Create a bar plot visualization
+fig, ax = plt.subplots(figsize = (14,8))
+    
+_ = components.plot(ax = ax, kind = 'bar')
+_ = ax.set_ylabel("Feature Weights")
+_ = ax.set_xticklabels(dimensions, rotation=0)
+
+# Display the explained variance ratios
+for i, ev in enumerate(pca.explained_variance_ratio_):
+    _ = ax.text(i-0.40, ax.get_ylim()[1] + 0.05, "Explained Variance\n %.4f"%(ev))
+    plt.show()
+
+
+pd.concat([variance_ratios, components], axis=1)
+
+
+xplained variance	Cumulative Explained Variance	Fresh	Milk	Grocery	Frozen	Detergents_Paper	Delicassen
+Dimension 1	0.4430	0.4430	-0.1675	0.4014	0.4381	-0.1782	0.7514	0.1499
+Dimension 2	0.2638	0.7068	0.6859	0.1672	0.0707	0.5005	0.0424	0.4941
+Dimension 3	0.1231	0.8299	0.6774	-0.0402	0.0195	-0.3150	0.2117	-0.6286
+Dimension 4	0.1012	0.9311	-0.2043	0.0128	0.0557	0.7854	0.2096	-0.5423
+Dimension 5	0.0485	0.9796	-0.0026	0.7192	0.3554	-0.0331	-0.5582	-0.2092
+Dimension 6	0.0204	1.0000	0.0292	-0.5402	0.8205	0.0205	-0.1824	0.0197
+
+The first and second features, in total, explain approx. 70.8% of the variance in our data.
+
+The first four features, in total, explain approx. 93.11% of the variance.
+
+In terms of customer spending,
+
+Dimension 1 has a high positive weight for Fresh, Frozen features. This might represent shops that sell frozen goods exclusively e.g. fish & meat.
+Dimension 2 has a negative weights for everything and its hard to understand what this segment represent. for Fresh, Frozen, and Delicatessen. This dimension might represent 'restaurants', where these items are used for ingredients in cooking dishes.
+Dimension 3 has a high positive weight for Frozen and Deli features, but low positive weights for Milk, but has negative weights for everything else. This dimension might represent Delis.
+Dimension 4 has high positive weights for Frozen, Detergents_Paper and low positive weights for Milk, Groceries, while being negative for Fresh and Deli. It's a bit tricky to pin this segment down, but I do believe that it may be shops in the gas stations.
+
+
+display(pd.DataFrame(np.round(pca_samples, 4), columns = components.index.values))
+
+
+Dimensionality Reduction using PCA
+
+When using principal component analysis, one of the main goals is to reduce the dimensionality of the data — in effect, reducing the complexity of the problem. Dimensionality reduction comes at a cost: Fewer dimensions used implies less of the total variance in the data is being explained. Because of this, the cumulative explained variance ratio is extremely important for knowing how many dimensions are necessary for the problem. Additionally, if a signifiant amount of variance is explained by only two or three dimensions, the reduced data can be visualized afterwards.
+
+pca = PCA(n_components=2).fit(good_data)
+reduced_data = pca.transform(good_data)
+pca_samples= pca.transform(log_samples)
+reduced_data = pd.DataFrame(reduced_data, columns= ['Dimension 1', 'Dimension 2'])
+
+display(pd.DataFrame(np.round(pca_samples, 4), columns = ['Dimension 1', 'Dimension 2']))
+Dimension 1	Dimension 2
+0	-1.9083	0.3765
+1	0.0349	1.6819
+2	-0.9955	-2.3169
+Visualizing a Biplot
+
+A biplot is a scatterplot where each data point is represented by its scores along the principal components. The axes are the principal components (in this case Dimension 1 and Dimension 2). In addition, the biplot shows the projection of the original features along the components. A biplot can help us interpret the reduced dimensions of the data, and discover relationships between the principal components and original features.
+
+pca.components_
+pca.components_.T
+
+def biplot(good_data, reduced_data, pca):
+    '''
+    Produce a biplot that shows a scatterplot of the reduced
+    data and the projections of the original features.
+    
+    good_data: original data, before transformation.
+               Needs to be a pandas dataframe with valid column names
+    reduced_data: the reduced data (the first two dimensions are plotted)
+    pca: pca object that contains the components_ attribute
+
+    return: a matplotlib AxesSubplot object (for any additional customization)
+    
+    This procedure is inspired by the script:
+    https://github.com/teddyroland/python-biplot
+    '''
+
+    fig, ax = plt.subplots(figsize = (14,8))
+    # scatterplot of the reduced data    
+    ax.scatter(x=reduced_data.loc[:, 'Dimension 1'], y=reduced_data.loc[:, 'Dimension 2'], 
+        facecolors='b', edgecolors='b', s=70, alpha=0.5)
+    
+    feature_vectors = pca.components_.T
+
+    # we use scaling factors to make the arrows easier to see
+    arrow_size, text_pos = 7.0, 8.0,
+
+    # projections of the original features
+    for i, v in enumerate(feature_vectors):
+        ax.arrow(0, 0, arrow_size*v[0], arrow_size*v[1], 
+                  head_width=0.2, head_length=0.2, linewidth=2, color='red')
+        ax.text(v[0]*text_pos, v[1]*text_pos, good_data.columns[i], color='black', 
+                 ha='center', va='center', fontsize=18)
+
+    ax.set_xlabel("Dimension 1", fontsize=14)
+    ax.set_ylabel("Dimension 2", fontsize=14)
+    ax.set_title("PC plane with original feature projections.", fontsize=16);
+    return ax
+
+biplot(good_data, reduced_data, pca);
+In this section, you will choose to use either a K-Means clustering algorithm or a Gaussian Mixture Model clustering algorithm to identify the various customer segments hidden in the data.
+
+Gven what we know about the wholesale customer data so far, we'll chose to use Gaussian Mixture Model clustering over K-Means. This is because there might be some hidden patterns in the data that we may miss by assigning only one cluster to each data point. For example, let's take the case of the Supermarket customer in our sample: while doing PCA, it had similar and high positive weights for multiple dimensions, i.e. it didn't belong to one dimension over the other. So a supermarket may be a combination of a fresh produce store/grocery store/frozen goods store.
+
+Creating Clusters
+Depending on the problem, the number of clusters that you expect to be in the data may already be known. When the number of clusters is not known a priori, there is no guarantee that a given number of clusters best segments the data, since it is unclear what structure exists in the data - if any. However, we can quantify the "goodness" of a clustering by calculating each data point's silhouette coefficient. The silhouette coefficient for a data point measures how similar it is to its assigned cluster from -1 (dissimilar) to 1 (similar). Calculating the mean silhouette coefficient provides for a simple scoring method of a given clustering.
+
+Creating Clusters with K-Means
+
+The classic k-means algorithm that uses a random seed to place the initial centroids can sometimes result in bad clusterings or slow convergence if the initial centroids are chosen poorly. One way to address this issue is to run the k-means algorithm multiple times on a dataset and choose the best performing model in terms of the SSE. Another strategy is to place the initial centroids far away from each other via the k-means++ algorithm, which leads to better and more consistent results than the classic k-means.
+
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+
+silhouette_scores =[]
+distortions = []
+
+n_clusters= list(range(2,10))
+for k in n_clusters:
+    clusterer = KMeans(n_clusters=k, init= 'k-means++', n_init=10, max_iter=300, random_state=rnd_seed)
+
+    preds = clusterer.fit_predict(reduced_data)
+
+    centers = clusterer.cluster_centers_
+
+    sample_preds = clusterer.predict(pca_samples)
+
+    sh_score = silhouette_score(reduced_data, preds, metric='euclidean')
+    silhouette_scores.append(sh_score)
+
+    sse= clusterer.inertia_
+    distortions.append(sse)
+
+    print("TFor {} clusters: silhoutte_score = {}, SSE = {}".format(k, sh_score, sse))
+
+TFor 2 clusters: silhoutte_score = 0.42628101546910846, SSE = 1732.9179322430055
+TFor 3 clusters: silhoutte_score = 0.3974234200078326, SSE = 1288.9571985427917
+TFor 4 clusters: silhoutte_score = 0.3311955841612473, SSE = 1005.3278321095096
+TFor 5 clusters: silhoutte_score = 0.3499977975262976, SSE = 831.1037579593495
+TFor 6 clusters: silhoutte_score = 0.3558532386376957, SSE = 693.8660219287275
+TFor 7 clusters: silhoutte_score = 0.36449520149302045, SSE = 588.552204467931
+TFor 8 clusters: silhoutte_score = 0.3558795582841316, SSE = 518.6098485744225
+TFor 9 clusters: silhoutte_score = 0.3578895074732175, SSE = 465.1184823904066
+
+Analyze the silhouette score
+
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score, silhouette_samples
+
+from matplotlib import cm
+
+fig, axes = plt.subplots(nrows=2, ncols=4, figsize=(18, 6))
+axes = axes.flatten()
+
+n_clusters = list(range(2,10))
+for ax, k in enumerate(n_clusters):
+    km = KMeans(n_clusters=k, 
+            init='k-means++', 
+            n_init=10, 
+            max_iter=300,
+            tol=1e-04,
+            random_state=rnd_seed)
+    
+    preds = km.fit_predict(reduced_data)
+    
+    cluster_labels = np.unique(preds)
+    
+    silhouette_vals = silhouette_samples(reduced_data, preds, metric='euclidean')
+    
+    y_ax_lower, y_ax_upper = 0, 0
+    yticks = []
+    
+    for i, c in enumerate(cluster_labels):
+        c_silhouette_vals = silhouette_vals[preds == c]
+        c_silhouette_vals.sort()
+        y_ax_upper += len(c_silhouette_vals)
+        color = cm.jet(float(i) / k)
+        _= axes[ax].barh(range(y_ax_lower, y_ax_upper), c_silhouette_vals, height=1.0, edgecolor='none', color=color)
+
+        yticks.append((y_ax_lower + y_ax_upper) / 2.)
+        y_ax_lower += len(c_silhouette_vals)
+
+    silhouette_avg = np.mean(silhouette_vals)
+    _= axes[ax].axvline(silhouette_avg, color="red", linestyle="--") 
+    _= axes[ax].set(ylabel='Cluster', xlabel='Silhouette coefficient', title='Clusters: {0}'.format(k), xlim=(0, 1))
+    _= axes[ax].set_yticks(yticks)
+    _= axes[ax].set_yticklabels(cluster_labels + 1)
+    
+fig.suptitle('Silhouette coefficient with different Cluster Configurations', fontsize=14, fontweight='bold')
+plt.show()
+
+As we can see in the preceding silhouette plot, our silhouette coefficients are not even close to 0, which can be an indicator of a good clustering. Furthermore, to summarize the goodness of our clustering, we added the average silhouette coefficient to the plot (dotted line).
+
+Find Best K using Elbow Method:
+
+fig, axes = plt.subplots(nrows=1, ncols=2, figsize=(18, 6))
+axes[0].plot(n_clusters, silhouette_scores, marker='o')
+axes[0].set(xlabel='Number of clusters', ylabel='Silhoutte score', title='Silhoutte Score vs Cluster Size')
+axes[1].plot(n_clusters, distortions, marker='o')
+axes[1].set(xlabel='Number of clusters', ylabel='SSE', title='SSE vs Cluster Size')
+plt.show()
+
+
+We observe that with K=2 we get the best silhouette score. Hence we select a a K-Means model with K=2 as our final model.
+
+clusterer = KMeans(n_clusters=2, random_state=rnd_seed).fit(reduced_data)
+preds = clusterer.predict(reduced_data)
+centers = clusterer.cluster_centers_
+
+Cluster Visualization
+
+import matplotlib.cm as cm
+
+def cluster_results(reduced_data, preds, centers, pca_samples):
+    '''
+    Visualizes the PCA-reduced cluster data in two dimensions
+    Adds cues for cluster centers and student-selected sample data
+    '''
+
+    predictions = pd.DataFrame(preds, columns = ['Cluster'])
+    plot_data = pd.concat([predictions, reduced_data], axis = 1)
+
+    # Generate the cluster plot
+    fig, ax = plt.subplots(figsize = (10,10))
+
+    # Color map
+    cmap = cm.get_cmap('gist_rainbow')
+
+    # Color the points based on assigned cluster
+    for i, cluster in plot_data.groupby('Cluster'):   
+        cluster.plot(ax = ax, kind = 'scatter', x = 'Dimension 1', y = 'Dimension 2', \
+            color = cmap((i)*1.0/(len(centers)-1)), label = 'Cluster %i'%(i), s=30);
+    # Plot centers with indicators
+    for i, c in enumerate(centers):
+        ax.scatter(x = c[0], y = c[1], color = 'white', edgecolors = 'black', \
+            alpha = 1, linewidth = 2, marker = 'o', s=200);
+        ax.scatter(x = c[0], y = c[1], marker='$%d$'%(i), alpha = 1, s=100);
+
+    # Plot transformed sample points 
+    ax.scatter(x = pca_samples[:,0], y = pca_samples[:,1], \
+        s = 150, linewidth = 4, color = 'black', marker = 'x');
+
+    # Set plot title
+    ax.set_title("Cluster Learning on PCA-Reduced Data - Centroids Marked by Number\nTransformed Sample Data Marked by Black Cross");
+
+
+# Display the results of the clustering from implementation
+cluster_results(reduced_data, preds, centers, pca_samples)
+
+
+Creating Clusters with GaussianMixture
+
+from sklearn.mixture import GaussianMixture
+from sklearn.metrics import silhouette_score
+
+n_clusters = [8,6,4,3,2]
+silhouette_scores = []
+
+for n in n_clusters:
+    
+    # TODO: Apply your clustering algorithm of choice to the reduced data 
+    clusterer = GaussianMixture(n_components=n).fit(reduced_data)
+
+    # TODO: Predict the cluster for each data point
+    preds = clusterer.predict(reduced_data)
+
+    # TODO: Find the cluster centers
+    centers = clusterer.means_
+
+    # TODO: Predict the cluster for each transformed sample data point
+    sample_preds = clusterer.predict(pca_samples)
+
+    # TODO: Calculate the mean silhouette coefficient for the number of clusters chosen
+    score = silhouette_score(reduced_data, preds)
+    silhouette_scores.append(score)
+    
+    print("The silhouette_score for {} clusters is {}".format(n,score))
+
+
+plt.plot(n_clusters, silhouette_scores, marker='o')
+plt.xlabel("Number of clusters")
+plt.ylabel("Silhoutte score")
+plt.show()
+
+We observe that with n=2 we get the best silhouette score. Hence we select a a GMM model with n=2 as our final model
+
+clusterer = GaussianMixture(n_components=2).fit(reduced_data)
+preds = clusterer.predict(reduced_data)
+centers = clusterer.means_
+
+
+GMM Cluster Visualization
+# Display the results of the clustering from implementation
+cluster_results(reduced_data, preds, centers, pca_samples)
+
+
+Data Recovery\
+Each cluster present in the visualization above has a central point. These centers (or means) are not specifically data points from the data, but rather the averages of all the data points predicted in the respective clusters. For the problem of creating customer segments, a cluster's center point corresponds to the average customer of that segment. Since the data is currently reduced in dimension and scaled by a logarithm, we can recover the representative customer spending from these data points by applying the inverse transformations.
+
+log_centers = pca.inverse_transform(centers)
+
+# TODO: Exponentiate the centers
+true_centers = np.exp(log_centers)
+
+# Display the true centers
+segments = ['Segment {}'.format(i) for i in range(0,len(centers))]
+true_centers = pd.DataFrame(np.round(true_centers), columns = data.keys())
+true_centers.index = segments
+display(true_centers)
+
+# Display a description of the dataset
+good_data.applymap(lambda x: np.exp(x)).describe()
+
+Taking an educated guess,
+
+Segment 0: This segment best represents supermarkets. They spend a higher than median amount on Milk, Grocery, Detergents_Paper and Deli, which are both essential to be stocked in such places.
+
+Segment 1: This segment best represents restaurants. Their spend on Fresh, and Frozen is higher than the median, and lower, but still close to median on Deli. Their spend on Milk, Grocery and Detergents_Paper is lower than median, which adds to our assessment.
+
+# Display the predictions
+for i, pred in enumerate(sample_preds):
+    print("Sample point", i, "predicted to be in Cluster", pred)
+
+
+In this final section, we will investigate ways that you can make use of the clustered data. First, we will consider how the different groups of customers, the customer segments, may be affected differently by a specific delivery scheme. Then, we will consider how giving a label to each customer (which segment that customer belongs to) can provide for additional features about the customer data.
+
+Companies will often run A/B tests when making small changes to their products or services to determine whether making that change will affect its customers positively or negatively. The wholesale distributor is considering changing its delivery service from currently 5 days a week to 3 days a week. However, the distributor will only make this change in delivery service for customers that react positively.
+
